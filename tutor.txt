@@ -1,0 +1,142 @@
+PANDUAN MEMBUKA DAN MENJALANKAN PROJECT OS_SIMULATOR
+
+1. MEMBUKA VISUAL STUDIO CODE
+
+- Buka aplikasi Visual Studio Code.
+- Pilih menu Terminal.
+- Klik New Terminal atau tekan Ctrl + `.
+- Pastikan terminal menggunakan Ubuntu (WSL).
+
+2. MASUK KE FOLDER OS_SIMULATOR
+
+Ketik perintah berikut di terminal:
+
+```bash
+cd ~/OS_Simulator
+```
+
+Tekan Enter.
+
+Untuk memastikan sudah masuk ke folder yang benar, ketik:
+
+```bash
+pwd
+```
+
+Jika muncul lokasi seperti:
+
+```bash
+/home/ian/OS_Simulator
+```
+
+Berarti sudah berhasil masuk ke folder project.
+
+3. MELIHAT FILE PROJECT
+
+Ketik:
+
+```bash
+ls
+```
+
+Tekan Enter.
+
+Perintah ini digunakan untuk melihat seluruh file yang terdapat di folder OS_Simulator.
+
+4. MEMBUKA PROJECT DI VS CODE
+
+Ketik:
+
+```bash
+code .
+```
+
+Tekan Enter.
+
+Folder OS_Simulator akan terbuka di Visual Studio Code.
+
+5. MEMBUKA KODE PROGRAM
+
+Pada bagian Explorer di sebelah kiri VS Code, terdapat beberapa file program.
+
+File utama:
+- main.cpp
+
+File modul:
+- process_synchronization.cpp
+- deadlock_management.cpp
+- main_memory.cpp
+- virtual_memory.cpp
+- mass_storage.cpp
+- file_system.cpp
+
+File header:
+- process_synchronization.h
+- deadlock_management.h
+- main_memory.h
+- virtual_memory.h
+- mass_storage.h
+- file_system.h
+
+Klik salah satu file untuk melihat atau mengedit kode program.
+
+6. COMPILE PROGRAM
+
+Buka terminal VS Code dan pastikan berada di folder OS_Simulator.
+
+Masukkan perintah:
+
+```bash
+g++ -std=c++20 *.cpp -o simulator -pthread
+```
+
+Tekan Enter dan tunggu sampai proses selesai.
+
+Jika tidak muncul pesan error, berarti program berhasil di-compile.
+
+7. MENJALANKAN PROGRAM
+
+Ketik perintah:
+
+```bash
+./simulator
+```
+
+Tekan Enter.
+
+Menu utama OS Simulator akan muncul.
+
+8. MEMILIH MODUL
+
+Masukkan angka sesuai modul yang ingin dijalankan:
+
+1. Process Synchronization
+2. Deadlock Management
+3. Main Memory Management
+4. Virtual Memory Management
+5. Mass Storage Management
+6. File System Management
+0. Keluar dari program
+
+9. MENJALANKAN ULANG PROGRAM
+
+Jika terdapat perubahan pada kode, lakukan compile ulang:
+
+```bash
+g++ -std=c++20 *.cpp -o simulator -pthread
+```
+
+Kemudian jalankan kembali:
+
+```bash
+./simulator
+```
+
+CATATAN:
+Setiap kali membuka terminal baru, pastikan masuk kembali ke folder project menggunakan perintah:
+
+```bash
+cd ~/OS_Simulator
+```
+
+Project OS
