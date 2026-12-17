@@ -6,6 +6,9 @@
 #include <set>
 #include <limits>
 #include <algorithm>
+#include <ctime>
+#include "input.h"
+#include "file_system.h"
 
 using namespace std;
 
@@ -19,7 +22,18 @@ struct File {
     int allocation = 1;
     int indexBlock = -1;
     vector<int> blocks;
+    int inode = 0;
+    int blockSize = 16;          // byte per blok
+    time_t dibuat = 0, diubah = 0;
 };
+
+static int inodeBerikutnya = 1;
+
+static string waktu(time_t t) {
+    char b[32];
+    strftime(b, sizeof b, "%d-%m-%Y %H:%M:%S", localtime(&t));
+    return b;
+}
 
 map<string, File> files;
 set<int> usedBlocks;
@@ -27,21 +41,6 @@ set<int> usedBlocks;
 // ===============================
 // INPUT VALIDATION
 // ===============================
-
-static int inputFSAngka(string pesan, int min, int max) {
-    int nilai;
-
-    while (true) {
-        cout << pesan;
-
-        if (cin >> nilai && nilai >= min && nilai <= max)
-            return nilai;
-
-        cout << "Input tidak valid!\n";
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-    }
-}
 
 static string allocationName(int type) {
     if (type == 1) return "Contiguous";
@@ -205,7 +204,7 @@ static void createFile() {
         return;
     }
 
-    int jumlah = inputFSAngka(
+    int jumlah = inputAngka(
         "Jumlah blok data: ", 1, TOTAL_BLOCKS
     );
 
@@ -214,14 +213,17 @@ static void createFile() {
     cout << "2. Linked Allocation\n";
     cout << "3. Indexed Allocation\n";
 
-    int metode = inputFSAngka("Pilih metode: ", 1, 3);
+    int metode = inputAngka("Pilih metode: ", 1, 3);
 
     File file;
     file.name = nama;
+    file.blockSize = inputAngka("Ukuran blok (byte): ", 1, 4096);
 
     if (!allocateFileBlocks(file, jumlah, metode))
         return;
 
+    file.inode = inodeBerikutnya++;
+    file.dibuat = file.diubah = time(nullptr);
     files[nama] = file;
 
     cout << "\nFile berhasil dibuat!\n";
@@ -288,7 +290,15 @@ static void writeFile() {
     cin.ignore(numeric_limits<streamsize>::max(), '\n');
     getline(cin, isi);
 
+    size_t kapasitas = file.blocks.size() * file.blockSize;
+    if (isi.size() > kapasitas) {
+        cout << "Gagal: isi " << isi.size() << " byte melebihi kapasitas "
+             << kapasitas << " byte.\n";
+        return;
+    }
+
     file.content = isi;
+    file.diubah = time(nullptr);
 
     cout << "Isi file berhasil diperbarui!\n";
 }
@@ -305,6 +315,11 @@ static void deleteFile() {
 
     if (!files.count(nama)) {
         cout << "File tidak ditemukan!\n";
+        return;
+    }
+
+    if (!files[nama].canWrite) {
+        cout << "Akses ditolak! Tidak memiliki izin tulis.\n";
         return;
     }
 
@@ -330,6 +345,11 @@ static void renameFile() {
         return;
     }
 
+    if (!files[lama].canWrite) {
+        cout << "Akses ditolak! Tidak memiliki izin tulis.\n";
+        return;
+    }
+
     cout << "Nama file baru: ";
     cin >> baru;
 
@@ -342,6 +362,7 @@ static void renameFile() {
     files.erase(lama);
 
     file.name = baru;
+    file.diubah = time(nullptr);
     files[baru] = file;
 
     cout << "Nama file berhasil diubah!\n";
@@ -370,7 +391,13 @@ static void copyFile() {
         return;
     }
 
+    if (!files[sumber].canRead) {
+        cout << "Akses ditolak! Tidak memiliki izin baca.\n";
+        return;
+    }
+
     File salinan;
+    salinan.blockSize = files[sumber].blockSize;
     salinan.name = tujuan;
     salinan.content = files[sumber].content;
     salinan.canRead = files[sumber].canRead;
@@ -382,6 +409,8 @@ static void copyFile() {
     if (!allocateFileBlocks(salinan, jumlah, metode))
         return;
 
+    salinan.inode = inodeBerikutnya++;
+    salinan.dibuat = salinan.diubah = time(nullptr);
     files[tujuan] = salinan;
 
     cout << "File berhasil disalin!\n";
@@ -410,7 +439,7 @@ static void truncateFile() {
         return;
     }
 
-    int jumlahBaru = inputFSAngka(
+    int jumlahBaru = inputAngka(
         "Jumlah blok data setelah truncate: ",
         1,
         (int)file.blocks.size()
@@ -422,6 +451,7 @@ static void truncateFile() {
     }
 
     file.content.clear();
+    file.diubah = time(nullptr);
 
     cout << "Truncate berhasil!\n";
     cout << "Jumlah blok sekarang: "
@@ -447,13 +477,46 @@ static void listFiles() {
 
         cout << "Nama: " << file.name
              << " | Alokasi: " << allocationName(file.allocation)
+             << " | Inode: " << file.inode
+             << " | Ukuran: " << file.content.size() << " byte"
              << " | Blok data: " << file.blocks.size()
              << " | Read: " << (file.canRead ? "Ya" : "Tidak")
              << " | Write: " << (file.canWrite ? "Ya" : "Tidak")
-             << endl;
+             << "\n    Dibuat: " << waktu(file.dibuat)
+             << " | Diubah: " << waktu(file.diubah) << endl;
     }
 
     cout << "\nTotal file: " << files.size() << endl;
+}
+
+// Ilustrasi struktur direktori secara konseptual memakai file yang ada
+static void strukturDirektori() {
+    listFiles();
+    cout << "\n1. Single-Level\n2. Two-Level\n3. Tree\n4. Acyclic-Graph\n";
+    int p = inputAngka("Tampilkan struktur: ", 1, 4);
+
+    vector<string> nama;
+    for (auto& f : files) nama.push_back(f.first);
+
+    if (p == 1) {
+        cout << "root/\n";
+        for (auto& n : nama) cout << "  |- " << n << endl;
+    } else if (p == 2) {
+        cout << "MFD/\n";
+        for (int u = 0; u < 2; u++) {
+            cout << "  |- user" << u + 1 << "/\n";
+            for (size_t i = u; i < nama.size(); i += 2) cout << "  |    |- " << nama[i] << endl;
+        }
+    } else if (p == 3) {
+        cout << "root/\n  |- home/\n  |    |- dokumen/\n";
+        for (auto& n : nama) cout << "  |    |    |- " << n << endl;
+        cout << "  |- system/\n";
+    } else {
+        cout << "root/\n  |- userA/\n  |    |- shared/ ----+\n  |- userB/            |\n"
+             << "       |- shared/ ----+--> data bersama:\n";
+        for (auto& n : nama) cout << "                             " << n << endl;
+        cout << "Satu data bisa diacu dua direktori, tanpa siklus.\n";
+    }
 }
 
 // ===============================
@@ -471,11 +534,11 @@ static void fileProtection() {
         return;
     }
 
-    int baca = inputFSAngka(
+    int baca = inputAngka(
         "Izinkan baca? (1=Ya, 0=Tidak): ", 0, 1
     );
 
-    int tulis = inputFSAngka(
+    int tulis = inputAngka(
         "Izinkan tulis? (1=Ya, 0=Tidak): ", 0, 1
     );
 
@@ -510,8 +573,9 @@ static void accessMethod() {
     cout << "\n=== METODE AKSES FILE ===\n";
     cout << "1. Sequential Access\n";
     cout << "2. Direct Access\n";
+    cout << "3. Indexed Access\n";
 
-    int pilih = inputFSAngka("Pilih metode: ", 1, 2);
+    int pilih = inputAngka("Pilih metode: ", 1, 3);
 
     if (pilih == 1) {
         cout << "\nSequential Access\n";
@@ -523,10 +587,17 @@ static void accessMethod() {
                  << file.blocks[i] << endl;
         }
     }
+    else if (pilih == 3) {
+        cout << "\nIndexed Access (tabel indeks: kunci record -> blok)\n";
+        for (size_t i = 0; i < file.blocks.size(); i++)
+            cout << "  R" << i + 1 << " -> blok " << file.blocks[i] << endl;
+        int kunci = inputAngka("Cari record nomor: ", 1, file.blocks.size());
+        cout << "Lihat indeks, lalu langsung ke blok " << file.blocks[kunci - 1] << endl;
+    }
     else {
         cout << "\nDirect Access\n";
 
-        int posisi = inputFSAngka(
+        int posisi = inputAngka(
             "Masukkan nomor urutan blok (1 sampai " +
             to_string(file.blocks.size()) + "): ",
             1,
@@ -550,12 +621,31 @@ static void freeSpaceManagement() {
     cout << "Blok terpakai: " << usedBlocks.size() << endl;
     cout << "Blok kosong: " << freeBlockCount() << endl;
 
-    cout << "\nStatus blok:\n";
-
+    cout << "\n1. Bit Vector (1 = kosong, 0 = terpakai)\n";
     for (int i = 0; i < TOTAL_BLOCKS; i++) {
-        cout << "Blok " << i << ": "
-             << (usedBlocks.count(i) ? "Terpakai" : "Kosong")
-             << endl;
+        cout << (usedBlocks.count(i) ? 0 : 1);
+        if (i % 10 == 9) cout << "  blok " << i - 9 << "-" << i << endl;
+    }
+
+    vector<int> kosong = getFreeBlocks(freeBlockCount());
+
+    cout << "\n2. Linked List\n";
+    for (int b : kosong) cout << b << " -> ";
+    cout << "NULL\n";
+
+    cout << "\n3. Grouping (blok pertama menyimpan alamat 4 blok berikutnya)\n";
+    for (size_t i = 0; i < kosong.size(); i += 5) {
+        cout << "Blok " << kosong[i] << ":";
+        for (size_t j = i + 1; j < i + 5 && j < kosong.size(); j++) cout << " " << kosong[j];
+        cout << endl;
+    }
+
+    cout << "\n4. Counting (blok awal, jumlah blok berurutan)\n";
+    for (size_t i = 0; i < kosong.size();) {
+        size_t j = i + 1;
+        while (j < kosong.size() && kosong[j] == kosong[j - 1] + 1) j++;
+        cout << "(" << kosong[i] << ", " << j - i << ")\n";
+        i = j;
     }
 }
 
@@ -609,14 +699,14 @@ void fileSystemManagement() {
         cout << "0. Kembali ke Menu Utama\n";
         cout << "========================================\n";
 
-        pilih = inputFSAngka("Pilih menu: ", 0, 12);
+        pilih = inputAngka("Pilih menu: ", 0, 12);
 
         switch (pilih) {
             case 1: createFile(); break;
             case 2: readFile(); break;
             case 3: writeFile(); break;
             case 4: deleteFile(); break;
-            case 5: listFiles(); break;
+            case 5: strukturDirektori(); break;
             case 6: fileProtection(); break;
             case 7: accessMethod(); break;
             case 8: allocationInformation(); break;

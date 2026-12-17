@@ -7,59 +7,32 @@
 #include <iomanip>
 
 #include "mass_storage.h"
+#include "input.h"
 
 using namespace std;
 
-const int DISK_MAX = 199;
+static int DISK_MAX = 199;   // batas silinder, ditentukan pengguna
 
 // ===============================
 // INPUT VALIDATION
 // ===============================
 
-static int inputMassAngka(string pesan, int minimum, int maksimum) {
-    int nilai;
-
-    while (true) {
-        cout << pesan;
-
-        if (cin >> nilai && nilai >= minimum && nilai <= maksimum) {
-            return nilai;
-        }
-
-        cout << "Input tidak valid! Masukkan angka "
-             << minimum << " sampai " << maksimum << ".\n";
-
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-    }
-}
-
 // ===============================
 // MENAMPILKAN HASIL
 // ===============================
 
-static void tampilkanHasil(
-    string nama,
-    vector<int> urutan,
-    int head
-) {
+static long long tampilkanHasil(string nama, vector<int> urutan, int head) {
     long long total = 0;
     int posisi = head;
-
-    cout << "\nUrutan pergerakan head:\n";
-    cout << posisi;
-
+    cout << "\n=== " << nama << " ===\n";
     for (int cylinder : urutan) {
-        total += abs(posisi - cylinder);
+        int jarak = abs(posisi - cylinder);
+        cout << "  " << posisi << " -> " << cylinder << " = " << jarak << endl;
+        total += jarak;
         posisi = cylinder;
-
-        cout << " -> " << cylinder;
     }
-
-    cout << "\n\nTotal perpindahan head: "
-         << total << " cylinder\n";
-
-    cout << "Algoritma: " << nama << endl;
+    cout << "Total perpindahan head: " << total << " cylinder\n";
+    return total;
 }
 
 // ===============================
@@ -292,7 +265,7 @@ static void informasiStorage() {
         cout << "3. RAID\n";
         cout << "0. Kembali\n";
 
-        pilih = inputMassAngka("Pilih: ", 0, 3);
+        pilih = inputAngka("Pilih: ", 0, 3);
 
         switch (pilih) {
             case 1:
@@ -330,6 +303,35 @@ static void informasiStorage() {
 // SIMULASI RAID
 // ===============================
 
+// Ilustrasi pembagian blok data (A, B, ...) dan parity (P, Q) ke tiap disk
+static void gambarRAID(int jenis, int n) {
+    cout << "\nPembagian data:\n";
+    for (int d = 0; d < n; d++) cout << "Disk" << d << "\t";
+    cout << endl;
+    char data = 'A';
+    for (int baris = 0; baris < 4; baris++) {
+        vector<string> sel(n);
+        if (jenis == 1) {
+            for (int d = 0; d < n; d++) sel[d] = string("A") + to_string(baris * n + d);
+        } else if (jenis == 2) {
+            for (int d = 0; d < n; d++) sel[d] = string(1, data + baris);
+        } else if (jenis == 5) {
+            for (int d = 0; d < n; d++) sel[d] = string("A") + to_string(baris * n / 2 + d / 2);
+        } else {
+            int p = n - 1 - (baris % n);              // posisi parity berputar
+            int q = (jenis == 4) ? (p + n - 1) % n : -1;
+            int k = baris * (n - (jenis == 4 ? 2 : 1));
+            for (int d = 0; d < n; d++) {
+                if (d == p) sel[d] = "P" + to_string(baris);
+                else if (d == q) sel[d] = "Q" + to_string(baris);
+                else sel[d] = "A" + to_string(k++);
+            }
+        }
+        for (auto& x : sel) cout << x << "\t";
+        cout << endl;
+    }
+}
+
 static void simulasiRAID() {
     cout << "\n=== SIMULASI RAID ===\n";
 
@@ -339,13 +341,13 @@ static void simulasiRAID() {
     cout << "4. RAID 6\n";
     cout << "5. RAID 10\n";
 
-    int pilihan = inputMassAngka("Pilih RAID: ", 1, 5);
+    int pilihan = inputAngka("Pilih RAID: ", 1, 5);
 
-    int jumlahDisk = inputMassAngka(
+    int jumlahDisk = inputAngka(
         "Jumlah disk: ", 2, 20
     );
 
-    int kapasitasDisk = inputMassAngka(
+    int kapasitasDisk = inputAngka(
         "Kapasitas setiap disk (GB): ", 1, 100000
     );
 
@@ -428,96 +430,79 @@ static void simulasiRAID() {
 
     cout << "Toleransi kegagalan: " << toleransi << endl;
 
+    gambarRAID(pilihan, jumlahDisk);
+
     cout << "\nCatatan: Ini simulasi perhitungan kapasitas RAID,\n";
     cout << "bukan pembuatan array disk secara fisik.\n";
 }
 
-// ===============================
-// DISK SCHEDULING
-// ===============================
-
 static void simulasiDiskScheduling() {
     cout << "\n=== DISK SCHEDULING ===\n";
-
-    cout << "1. FCFS\n";
-    cout << "2. SSTF\n";
-    cout << "3. SCAN\n";
-    cout << "4. C-SCAN\n";
-    cout << "5. LOOK\n";
-    cout << "6. C-LOOK\n";
-
-    int pilih = inputMassAngka(
-        "Pilih algoritma: ", 1, 6
-    );
-
-    int head = inputMassAngka(
-        "Posisi awal head (0-199): ", 0, DISK_MAX
-    );
-
-    int jumlah = inputMassAngka(
-        "Jumlah request: ", 1, 100
-    );
-
-    vector<int> request(jumlah);
-
-    cout << "\nMasukkan request disk (0-199):\n";
-
-    for (int i = 0; i < jumlah; i++) {
-        request[i] = inputMassAngka(
-            "Request " + to_string(i + 1) + ": ",
-            0,
-            DISK_MAX
-        );
-    }
+    cout << "1. FCFS\n2. SSTF\n3. SCAN\n4. C-SCAN\n5. LOOK\n6. C-LOOK\n7. Bandingkan semua\n";
+    int pilih = inputAngka("Pilih algoritma: ", 1, 7);
+    DISK_MAX = inputAngka("Nomor silinder terbesar (rentang 0 - N): ", 1, 100000);
+    int head = inputAngka("Posisi awal head: ", 0, DISK_MAX);
+    int jumlah = inputAngka("Jumlah request: ", 1, 100);
+    vector<int> request = inputVektor("Request ke-", jumlah, 0, DISK_MAX);
 
     int arah = 1;
+    if (pilih >= 3)
+        arah = inputAngka("Arah awal (1 = ke silinder besar, 2 = ke silinder kecil): ", 1, 2);
 
-    if (pilih >= 3) {
-        cout << "\nArah pergerakan head:\n";
-        cout << "1. Menuju cylinder lebih besar\n";
-        cout << "2. Menuju cylinder lebih kecil\n";
+    const string nama[] = {"", "FCFS", "SSTF", "SCAN", "C-SCAN", "LOOK", "C-LOOK"};
+    auto urutan = [&](int a) {
+        switch (a) {
+            case 1: return fcfs(request);
+            case 2: return sstf(request, head);
+            case 3: return scanDisk(request, head, arah);
+            case 4: return cscanDisk(request, head, arah);
+            case 5: return lookDisk(request, head, arah);
+            default: return clookDisk(request, head, arah);
+        }
+    };
 
-        arah = inputMassAngka("Pilih arah: ", 1, 2);
+    if (pilih < 7) {
+        tampilkanHasil(nama[pilih], urutan(pilih), head);
+        return;
     }
+    long long total[7];
+    for (int a = 1; a <= 6; a++) total[a] = tampilkanHasil(nama[a], urutan(a), head);
+    cout << "\n=== RINGKASAN TOTAL SEEK DISTANCE ===\n";
+    for (int a = 1; a <= 6; a++) cout << left << setw(8) << nama[a] << ": " << total[a] << endl;
+    cout << "Catatan: lompatan balik pada C-SCAN dan C-LOOK ikut dihitung.\n";
+}
 
-    vector<int> hasil;
-    string nama;
+static void konsepDisk() {
+    cout << "\n=== STRUKTUR DISK ===\n"
+         << "Platter : piringan magnetik.\n"
+         << "Track   : lingkaran pada permukaan platter.\n"
+         << "Sector  : potongan track, satuan baca/tulis terkecil.\n"
+         << "Cylinder: kumpulan track berposisi sama di semua platter.\n"
+         << "SSD tidak punya head, jadi tidak ada seek time mekanis.\n"
+         << "\n=== SECONDARY STORAGE ===\n"
+         << "Low-level formatting : membagi disk menjadi sector.\n"
+         << "High-level formatting: membuat struktur file system.\n"
+         << "Boot block           : berisi program awal untuk memuat sistem operasi.\n"
+         << "Bad block            : sector rusak, dipetakan ke sector cadangan.\n";
 
-    switch (pilih) {
-        case 1:
-            nama = "FCFS";
-            hasil = fcfs(request);
-            break;
-
-        case 2:
-            nama = "SSTF";
-            hasil = sstf(request, head);
-            break;
-
-        case 3:
-            nama = "SCAN";
-            hasil = scanDisk(request, head, arah);
-            break;
-
-        case 4:
-            nama = "C-SCAN";
-            hasil = cscanDisk(request, head, arah);
-            break;
-
-        case 5:
-            nama = "LOOK";
-            hasil = lookDisk(request, head, arah);
-            break;
-
-        case 6:
-            nama = "C-LOOK";
-            hasil = clookDisk(request, head, arah);
-            break;
+    cout << "\n=== SIMULASI BAD BLOCK REMAPPING (tidak menyentuh disk asli) ===\n";
+    int sektor = inputAngka("Jumlah sector: ", 1, 1000);
+    int cadangan = inputAngka("Jumlah sector cadangan: ", 0, 100);
+    int rusak = inputAngka("Jumlah bad block: ", 0, sektor);
+    vector<int> sudah;
+    int terpakai = 0;
+    while ((int)sudah.size() < rusak) {
+        int b = inputAngka("Nomor sector rusak: ", 0, sektor - 1);
+        if (find(sudah.begin(), sudah.end(), b) != sudah.end()) {
+            cout << "Sector sudah ditandai.\n";
+            continue;
+        }
+        sudah.push_back(b);
+        if (terpakai < cadangan)
+            cout << "Sector " << b << " -> cadangan " << sektor + terpakai++ << endl;
+        else
+            cout << "Sector " << b << " -> cadangan habis, sector tidak dapat dipakai\n";
     }
-
-    cout << "\n=== HASIL SIMULASI ===\n";
-
-    tampilkanHasil(nama, hasil, head);
 }
 
 // ===============================
@@ -534,10 +519,11 @@ void massStorageManagement() {
         cout << "1. Disk Scheduling\n";
         cout << "2. Informasi HDD, SSD, dan RAID\n";
         cout << "3. Simulasi RAID\n";
+        cout << "4. Struktur Disk, Formatting, Boot & Bad Block\n";
         cout << "0. Kembali ke Menu Utama\n";
         cout << "========================================\n";
 
-        pilih = inputMassAngka("Pilih menu: ", 0, 3);
+        pilih = inputAngka("Pilih menu: ", 0, 4);
 
         switch (pilih) {
             case 1:
@@ -550,6 +536,10 @@ void massStorageManagement() {
 
             case 3:
                 simulasiRAID();
+                break;
+
+            case 4:
+                konsepDisk();
                 break;
 
             case 0:

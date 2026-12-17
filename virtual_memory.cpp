@@ -6,27 +6,14 @@
 #include <limits>
 #include "virtual_memory.h"
 
+#include "input.h"
+
 using namespace std;
 
 // ===============================
 // INPUT VALIDATION
 // ===============================
 
-static int inputAngka(string pesan, int minimum = 0, int maksimum = 1000000) {
-    int nilai;
-
-    while (true) {
-        cout << pesan;
-
-        if (cin >> nilai && nilai >= minimum && nilai <= maksimum) {
-            return nilai;
-        }
-
-        cout << "Input tidak valid!\n";
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-    }
-}
 
 // ===============================
 // PAGING
@@ -47,13 +34,8 @@ void paging() {
         while (true) {
             cout << "Page " << i << " -> Frame: ";
 
-            if (cin >> pageTable[i] && pageTable[i] >= -1) {
-                break;
-            }
-
-            cout << "Nomor frame tidak valid.\n";
-            cin.clear();
-            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            pageTable[i] = inputAngka("", -1);
+            break;
         }
     }
 
@@ -233,145 +215,75 @@ void demandPaging() {
 // PAGE REPLACEMENT
 // ===============================
 
-void pageReplacement() {
-    cout << "\n=== PAGE REPLACEMENT ===\n";
+// algoritma: 1 = FIFO, 2 = LRU, 3 = Optimal
+static int simulasiReplacement(int algoritma, const vector<int>& pages, int jumlahFrame) {
+    const string nama[] = {"", "FIFO", "LRU", "Optimal"};
+    vector<int> frames, lastUsed;
+    int fault = 0, pointer = 0, n = pages.size();
+    cout << "\n=== " << nama[algoritma] << " ===\n";
 
-    cout << "1. FIFO\n";
-    cout << "2. LRU\n";
-    cout << "3. Optimal\n";
-
-    int pilihan = inputAngka("Pilih algoritma: ", 1, 3);
-
-    int jumlahFrame = inputAngka(
-        "Jumlah frame: ", 1, 20
-    );
-
-    int jumlahReferensi = inputAngka(
-        "Jumlah referensi page: ", 1, 100
-    );
-
-    vector<int> pages(jumlahReferensi);
-
-    cout << "\nMasukkan reference string:\n";
-
-    for (int i = 0; i < jumlahReferensi; i++) {
-        pages[i] = inputAngka(
-            "Page ke-" + to_string(i + 1) + ": "
-        );
-    }
-
-    vector<int> frames;
-    vector<int> lastUsed;
-
-    int pageFault = 0;
-    int pageHit = 0;
-    int fifoPointer = 0;
-
-    cout << "\n=== PROSES SIMULASI ===\n";
-
-    for (int i = 0; i < jumlahReferensi; i++) {
+    for (int i = 0; i < n; i++) {
         int page = pages[i];
-
         auto it = find(frames.begin(), frames.end(), page);
+        bool hit = it != frames.end();
 
-        if (it != frames.end()) {
-            pageHit++;
-
-            int posisi = distance(frames.begin(), it);
-
-            if (pilihan == 2) {
-                lastUsed[posisi] = i;
-            }
-
-            cout << "Page " << page << ": HIT ";
+        if (hit) {
+            lastUsed[it - frames.begin()] = i;
         } else {
-            pageFault++;
-
-            cout << "Page " << page << ": FAULT ";
-
-            if (frames.size() < static_cast<size_t>(jumlahFrame)) {
+            fault++;
+            if ((int)frames.size() < jumlahFrame) {
                 frames.push_back(page);
                 lastUsed.push_back(i);
             } else {
                 int victim = 0;
-
-                if (pilihan == 1) {
-                    // FIFO
-                    victim = fifoPointer;
-
-                    fifoPointer = (fifoPointer + 1) % jumlahFrame;
-                }
-
-                else if (pilihan == 2) {
-                    // LRU
-                    victim = min_element(
-                        lastUsed.begin(),
-                        lastUsed.end()
-                    ) - lastUsed.begin();
-                }
-
-                else {
-                    // OPTIMAL
-                    int farthest = -1;
-
+                if (algoritma == 1) {
+                    victim = pointer;
+                    pointer = (pointer + 1) % jumlahFrame;
+                } else if (algoritma == 2) {
+                    victim = min_element(lastUsed.begin(), lastUsed.end()) - lastUsed.begin();
+                } else {
+                    // pilih page yang dipakai paling lama lagi
+                    int terjauh = -1;
                     for (int j = 0; j < jumlahFrame; j++) {
-                        int nextUse = -1;
-
-                        for (int k = i + 1; k < jumlahReferensi; k++) {
-                            if (pages[k] == frames[j]) {
-                                nextUse = k;
-                                break;
-                            }
-                        }
-
-                        if (nextUse == -1) {
-                            victim = j;
-                            farthest = jumlahReferensi + 1;
-                            break;
-                        }
-
-                        if (nextUse > farthest) {
-                            farthest = nextUse;
+                        int berikut = find(pages.begin() + i + 1, pages.end(), frames[j]) - pages.begin();
+                        if (berikut > terjauh) {
+                            terjauh = berikut;
                             victim = j;
                         }
                     }
                 }
-
                 frames[victim] = page;
                 lastUsed[victim] = i;
             }
         }
 
-        cout << "| Frame: ";
-
-        for (int f : frames) {
-            cout << f << " ";
-        }
-
+        cout << "Page " << page << (hit ? ": HIT   " : ": FAULT ") << "| Frame: ";
+        for (int f : frames) cout << f << " ";
         cout << endl;
     }
 
-    cout << "\n=== HASIL SIMULASI ===\n";
+    cout << "Total Page Fault: " << fault << " | Hit: " << n - fault
+         << " | Fault Rate: " << fixed << setprecision(2) << 100.0 * fault / n << "%\n";
+    return fault;
+}
 
-    if (pilihan == 1)
-        cout << "Algoritma: FIFO\n";
-    else if (pilihan == 2)
-        cout << "Algoritma: LRU\n";
-    else
-        cout << "Algoritma: Optimal\n";
+void pageReplacement() {
+    cout << "\n=== PAGE REPLACEMENT ===\n";
+    cout << "1. FIFO\n2. LRU\n3. Optimal\n4. Bandingkan ketiganya\n";
+    int pilihan = inputAngka("Pilih algoritma: ", 1, 4);
+    int jumlahFrame = inputAngka("Jumlah frame: ", 1, 20);
+    int n = inputAngka("Jumlah referensi page: ", 1, 100);
+    vector<int> pages = inputVektor("Page ke-", n);
 
-    cout << "Total referensi: " << jumlahReferensi << endl;
-    cout << "Total Page Fault: " << pageFault << endl;
-    cout << "Total Page Hit: " << pageHit << endl;
-
-    cout << "Page Fault Rate: "
-         << fixed << setprecision(2)
-         << (double)pageFault / jumlahReferensi * 100
-         << "%\n";
-
-    cout << "Page Hit Rate: "
-         << (double)pageHit / jumlahReferensi * 100
-         << "%\n";
+    if (pilihan < 4) {
+        simulasiReplacement(pilihan, pages, jumlahFrame);
+        return;
+    }
+    int f[4];
+    for (int a = 1; a <= 3; a++) f[a] = simulasiReplacement(a, pages, jumlahFrame);
+    cout << "\n=== PERBANDINGAN PAGE FAULT ===\n";
+    cout << "FIFO    : " << f[1] << "\nLRU     : " << f[2] << "\nOptimal : " << f[3] << endl;
+    cout << "Optimal menjadi batas bawah karena mengetahui referensi masa depan.\n";
 }
 
 // ===============================

@@ -1,4 +1,5 @@
 #include <iostream>
+#include "input.h"
 #include "process_synchronization.h"
 #include "deadlock_management.h"
 #include "main_memory.h"
@@ -21,7 +22,6 @@ void tampilkanMenu() {
     cout << "6. File System Management\n";
     cout << "0. Exit\n";
     cout << "========================================\n";
-    cout << "Pilih menu: ";
 }
 
 int main() {
@@ -29,7 +29,7 @@ int main() {
 
     do {
         tampilkanMenu();
-        cin >> pilihan;
+        pilihan = inputAngka("Pilih menu: ", 0, 6);
 
         switch (pilihan) {
             case 1:

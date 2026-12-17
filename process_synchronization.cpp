@@ -1,189 +1,169 @@
-#include <iostream>
-#include <thread>
-#include <mutex>
-#include <semaphore>
-#include <vector>
-#include <queue>
-#include <chrono>
 #include <atomic>
+#include <chrono>
+#include <iostream>
+#include <mutex>
+#include <queue>
+#include <semaphore>
+#include <shared_mutex>
+#include <thread>
+#include <vector>
+#include "input.h"
+#include "process_synchronization.h"
 
 using namespace std;
 
-mutex mtx;
-counting_semaphore<2> sem(2);
+static mutex cetak;   // agar output antar thread tidak bercampur
 
-int counter = 0;
-
-// RACE CONDITION (ILUSTRASI LOST UPDATE)
-void raceCondition() {
-    cout << "\n=== RACE CONDITION ===\n";
-
-    int nilai = 0;
-    int hasil1 = nilai;
-    int hasil2 = nilai;
-
-    cout << "Thread 1 membaca: " << hasil1 << endl;
-    cout << "Thread 2 membaca: " << hasil2 << endl;
-
-    nilai = hasil1 + 1;
-    cout << "Thread 1 menulis: " << nilai << endl;
-
-    nilai = hasil2 + 1;
-    cout << "Thread 2 menulis: " << nilai << endl;
-
-    cout << "Nilai akhir: " << nilai << endl;
-    cout << "Target seharusnya: 2\n";
+static void log(const string& teks) {
+    lock_guard<mutex> l(cetak);
+    cout << teks << endl;
 }
 
-// MUTEX
-void tambahMutex() {
-    for (int i = 0; i < 100000; i++) {
-        lock_guard<mutex> lock(mtx);
-        counter++;
+static void jeda(int ms) { this_thread::sleep_for(chrono::milliseconds(ms)); }
+
+// Race condition (pakaiMutex = false) dan mutex (pakaiMutex = true)
+static void simulasiCounter(bool pakaiMutex) {
+    cout << (pakaiMutex ? "\n=== MUTEX ===\n" : "\n=== RACE CONDITION ===\n");
+    int n = inputAngka("Jumlah thread: ", 2, 10);
+    int awal = inputAngka("Nilai awal counter: ", 0);
+    int ulang = inputAngka("Jumlah penambahan per thread: ", 1, 20);
+
+    // baca dan tulis sengaja dipisah supaya lost update bisa terlihat
+    atomic<int> counter(awal);
+    mutex m;
+    vector<thread> t;
+
+    for (int id = 1; id <= n; id++) {
+        t.emplace_back([&, id] {
+            for (int i = 0; i < ulang; i++) {
+                unique_lock<mutex> kunci(m, defer_lock);
+                if (pakaiMutex) kunci.lock();
+                int baca = counter.load();
+                jeda(5);
+                counter.store(baca + 1);
+                log("Thread " + to_string(id) + ": baca " + to_string(baca) +
+                    ", tulis " + to_string(baca + 1));
+            }
+        });
     }
+    for (auto& x : t) x.join();
+
+    cout << "Nilai akhir : " << counter.load() << "\nSeharusnya  : " << awal + n * ulang << endl;
+    if (counter.load() != awal + n * ulang) cout << "Terjadi LOST UPDATE (race condition).\n";
 }
 
-void mutexSimulation() {
-    cout << "\n=== MUTEX ===\n";
-
-    counter = 0;
-
-    thread t1(tambahMutex);
-    thread t2(tambahMutex);
-
-    t1.join();
-    t2.join();
-
-    cout << "Nilai akhir counter: " << counter << endl;
-    cout << "Target: 200000\n";
-}
-
-// SEMAPHORE
-void aktivitasSemaphore(int id) {
-    sem.acquire();
-
-    cout << "Thread " << id << " masuk critical section\n";
-    this_thread::sleep_for(chrono::milliseconds(500));
-    cout << "Thread " << id << " keluar critical section\n";
-
-    sem.release();
-}
-
-void semaphoreSimulation() {
+static void semaphoreSimulation() {
     cout << "\n=== SEMAPHORE ===\n";
+    int resource = inputAngka("Jumlah resource: ", 1, 10);
+    int n = inputAngka("Jumlah thread: ", 1, 20);
+    counting_semaphore<> sem(resource);
+    int dipakai = 0;   // dilindungi mutex cetak
+    vector<thread> t;
 
-    vector<thread> threads;
-
-    for (int i = 1; i <= 5; i++) {
-        threads.emplace_back(aktivitasSemaphore, i);
+    for (int id = 1; id <= n; id++) {
+        t.emplace_back([&, id] {
+            log("Thread " + to_string(id) + ": wait()");
+            sem.acquire();
+            {
+                lock_guard<mutex> l(cetak);
+                cout << "Thread " << id << ": masuk, resource dipakai "
+                     << ++dipakai << "/" << resource << endl;
+            }
+            jeda(300);
+            {
+                lock_guard<mutex> l(cetak);
+                --dipakai;
+                cout << "Thread " << id << ": signal(), resource dipakai "
+                     << dipakai << "/" << resource << endl;
+            }
+            sem.release();
+        });
     }
-
-    for (auto &t : threads) {
-        t.join();
-    }
-
-    cout << "Semaphore selesai.\n";
+    for (auto& x : t) x.join();
 }
 
-// PRODUCER CONSUMER
-const int KAPASITAS = 5;
-
-queue<int> buffer;
-mutex bufferMutex;
-
-counting_semaphore<KAPASITAS> slotKosong(KAPASITAS);
-counting_semaphore<KAPASITAS> slotTerisi(0);
-
-void producer() {
-    for (int i = 1; i <= 5; i++) {
-        slotKosong.acquire();
-
-        {
-            lock_guard<mutex> lock(bufferMutex);
-            buffer.push(i);
-            cout << "Producer menghasilkan data: " << i << endl;
-        }
-
-        slotTerisi.release();
-
-        this_thread::sleep_for(chrono::milliseconds(200));
-    }
-}
-
-void consumer() {
-    for (int i = 1; i <= 5; i++) {
-        slotTerisi.acquire();
-
-        {
-            lock_guard<mutex> lock(bufferMutex);
-
-            int data = buffer.front();
-            buffer.pop();
-
-            cout << "Consumer mengambil data: " << data << endl;
-        }
-
-        slotKosong.release();
-
-        this_thread::sleep_for(chrono::milliseconds(300));
-    }
-}
-
-void producerConsumer() {
+static void producerConsumer() {
     cout << "\n=== PRODUCER CONSUMER ===\n";
-    cout << "Kapasitas buffer: " << KAPASITAS << endl;
+    int kapasitas = inputAngka("Kapasitas buffer: ", 1, 20);
+    int jumlah = inputAngka("Jumlah data yang diproduksi: ", 1, 50);
+    queue<int> buffer;
+    mutex m;
+    counting_semaphore<> kosong(kapasitas), terisi(0);
 
-    thread p(producer);
-    thread c(consumer);
-
+    thread p([&] {
+        for (int i = 1; i <= jumlah; i++) {
+            kosong.acquire();
+            {
+                lock_guard<mutex> l(m);
+                buffer.push(i);
+                log("Producer menambah " + to_string(i) + " | isi buffer " +
+                    to_string(buffer.size()) + "/" + to_string(kapasitas));
+            }
+            terisi.release();
+            jeda(100);
+        }
+    });
+    thread c([&] {
+        for (int i = 1; i <= jumlah; i++) {
+            terisi.acquire();
+            {
+                lock_guard<mutex> l(m);
+                int data = buffer.front();
+                buffer.pop();
+                log("Consumer mengambil " + to_string(data) + " | isi buffer " +
+                    to_string(buffer.size()) + "/" + to_string(kapasitas));
+            }
+            kosong.release();
+            jeda(250);
+        }
+    });
     p.join();
     c.join();
-
-    cout << "Producer-Consumer selesai.\n";
-    cout << "Sisa data dalam buffer: " << buffer.size() << endl;
+    cout << "Selesai. Sisa data: " << buffer.size() << endl;
 }
 
-// MENU UTAMA
+static void readersWriters() {
+    cout << "\n=== READERS-WRITERS ===\n";
+    int nr = inputAngka("Jumlah reader: ", 1, 10);
+    int nw = inputAngka("Jumlah writer: ", 1, 5);
+    shared_mutex rw;   // banyak reader boleh bersamaan, writer eksklusif
+    int data = 0;
+    vector<thread> t;
+
+    auto reader = [&](int id) {
+        shared_lock<shared_mutex> l(rw);
+        log("Reader " + to_string(id) + " mulai membaca data = " + to_string(data));
+        jeda(200);
+        log("Reader " + to_string(id) + " selesai");
+    };
+    auto writer = [&](int id) {
+        unique_lock<shared_mutex> l(rw);
+        log("Writer " + to_string(id) + " mulai menulis (eksklusif)");
+        jeda(200);
+        data++;
+        log("Writer " + to_string(id) + " selesai, data = " + to_string(data));
+    };
+    for (int i = 1; i <= max(nr, nw); i++) {
+        if (i <= nr) t.emplace_back(reader, i);
+        if (i <= nw) t.emplace_back(writer, i);
+    }
+    for (auto& x : t) x.join();
+    cout << "Nilai akhir data: " << data << endl;
+}
+
 void processSynchronization() {
     int pilihan;
-
     do {
-        cout << "\n========================================\n";
-        cout << "       PROCESS SYNCHRONIZATION\n";
-        cout << "========================================\n";
-        cout << "1. Race Condition\n";
-        cout << "2. Mutex\n";
-        cout << "3. Semaphore\n";
-        cout << "4. Producer-Consumer\n";
-        cout << "0. Kembali ke Menu Utama\n";
-        cout << "Pilih menu: ";
-
-        cin >> pilihan;
-
+        cout << "\n=== PROCESS SYNCHRONIZATION ===\n"
+             << "1. Race Condition\n2. Mutex\n3. Semaphore\n4. Producer-Consumer\n"
+             << "5. Readers-Writers\n0. Kembali ke Menu Utama\n";
+        pilihan = inputAngka("Pilih menu: ", 0, 5);
         switch (pilihan) {
-            case 1:
-                raceCondition();
-                break;
-
-            case 2:
-                mutexSimulation();
-                break;
-
-            case 3:
-                semaphoreSimulation();
-                break;
-
-            case 4:
-                producerConsumer();
-                break;
-
-            case 0:
-                cout << "Kembali ke menu utama...\n";
-                break;
-
-            default:
-                cout << "Pilihan tidak valid!\n";
+            case 1: simulasiCounter(false); break;
+            case 2: simulasiCounter(true); break;
+            case 3: semaphoreSimulation(); break;
+            case 4: producerConsumer(); break;
+            case 5: readersWriters(); break;
         }
-
     } while (pilihan != 0);
 }
