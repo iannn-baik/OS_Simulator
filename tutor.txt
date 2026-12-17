@@ -11,23 +11,23 @@ PANDUAN MEMBUKA DAN MENJALANKAN PROJECT OS_SIMULATOR
 
 Ketik perintah berikut di terminal:
 
-```bash
+
 cd ~/OS_Simulator
-```
+
 
 Tekan Enter.
 
 Untuk memastikan sudah masuk ke folder yang benar, ketik:
 
-```bash
+
 pwd
-```
+
 
 Jika muncul lokasi seperti:
 
-```bash
+
 /home/ian/OS_Simulator
-```
+
 
 Berarti sudah berhasil masuk ke folder project.
 
@@ -35,9 +35,9 @@ Berarti sudah berhasil masuk ke folder project.
 
 Ketik:
 
-```bash
+
 ls
-```
+
 
 Tekan Enter.
 
@@ -47,9 +47,9 @@ Perintah ini digunakan untuk melihat seluruh file yang terdapat di folder OS_Sim
 
 Ketik:
 
-```bash
+
 code .
-```
+
 
 Tekan Enter.
 
@@ -86,9 +86,9 @@ Buka terminal VS Code dan pastikan berada di folder OS_Simulator.
 
 Masukkan perintah:
 
-```bash
+
 g++ -std=c++20 *.cpp -o simulator -pthread
-```
+
 
 Tekan Enter dan tunggu sampai proses selesai.
 
@@ -98,9 +98,9 @@ Jika tidak muncul pesan error, berarti program berhasil di-compile.
 
 Ketik perintah:
 
-```bash
+
 ./simulator
-```
+
 
 Tekan Enter.
 
@@ -122,21 +122,21 @@ Masukkan angka sesuai modul yang ingin dijalankan:
 
 Jika terdapat perubahan pada kode, lakukan compile ulang:
 
-```bash
+
 g++ -std=c++20 *.cpp -o simulator -pthread
-```
+
 
 Kemudian jalankan kembali:
 
-```bash
+
 ./simulator
-```
+
 
 CATATAN:
 Setiap kali membuka terminal baru, pastikan masuk kembali ke folder project menggunakan perintah:
 
-```bash
+
 cd ~/OS_Simulator
-```
+
 
 Project OS

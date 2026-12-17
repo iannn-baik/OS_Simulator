@@ -1,14 +1,37 @@
-
 #include <iostream>
 #include <vector>
 #include <algorithm>
 #include <iomanip>
+#include <string>
+#include <limits>
 #include "main_memory.h"
 
 using namespace std;
 
 // ===============================
-// LOGICAL DAN PHYSICAL ADDRESS
+// INPUT VALIDATION
+// ===============================
+
+static int inputAngka(string pesan, int minimum = 0, int maksimum = 1000000) {
+    int nilai;
+
+    while (true) {
+        cout << pesan;
+
+        if (cin >> nilai && nilai >= minimum && nilai <= maksimum) {
+            return nilai;
+        }
+
+        cout << "Input tidak valid! Masukkan angka "
+             << minimum << " sampai " << maksimum << ".\n";
+
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// ===============================
+// LOGICAL & PHYSICAL ADDRESS
 // ===============================
 
 void addressTranslation() {
@@ -16,30 +39,31 @@ void addressTranslation() {
 
     cout << "\n=== LOGICAL & PHYSICAL ADDRESS ===\n";
 
-    cout << "Masukkan Base Address: ";
-    cin >> base;
+    base = inputAngka("Masukkan Base Address: ");
+    limit = inputAngka("Masukkan Limit (ukuran proses): ", 1);
+    logical = inputAngka("Masukkan Logical Address: ");
 
-    cout << "Masukkan Limit (ukuran proses): ";
-    cin >> limit;
-
-    cout << "Masukkan Logical Address: ";
-    cin >> logical;
-
-    if (base < 0 || limit <= 0 || logical < 0) {
-        cout << "Input tidak valid.\n";
-        return;
-    }
+    cout << "\n=== SIMULASI MMU ===\n";
+    cout << "MMU memeriksa logical address terhadap limit.\n";
 
     if (logical >= limit) {
-        cout << "\nAddress tidak valid!\n";
-        cout << "Terjadi segmentation fault.\n";
+        cout << "\nLogical Address: " << logical << endl;
+        cout << "Limit: " << limit << endl;
+        cout << "Status: INVALID ADDRESS\n";
+        cout << "Terjadi pelanggaran batas memori.\n";
+        cout << "MMU menghasilkan trap ke sistem operasi.\n";
     } else {
         int physical = base + logical;
 
         cout << "\nLogical Address: " << logical << endl;
         cout << "Base Address: " << base << endl;
+        cout << "Limit: " << limit << endl;
         cout << "Physical Address: " << physical << endl;
-        cout << "Status: Address valid.\n";
+
+        cout << "\nStatus: VALID ADDRESS\n";
+        cout << "Perhitungan: Base + Logical Address\n";
+        cout << base << " + " << logical << " = " << physical << endl;
+        cout << "MMU berhasil melakukan translasi alamat.\n";
     }
 }
 
@@ -54,54 +78,31 @@ void memoryAllocation() {
     cout << "1. First Fit\n";
     cout << "2. Best Fit\n";
     cout << "3. Worst Fit\n";
-    cout << "Pilih algoritma: ";
-    cin >> pilihan;
 
-    if (pilihan < 1 || pilihan > 3) {
-        cout << "Pilihan tidak valid.\n";
-        return;
-    }
+    pilihan = inputAngka("Pilih algoritma: ", 1, 3);
 
-    cout << "Jumlah memory block: ";
-    cin >> jumlahBlok;
-
-    if (jumlahBlok <= 0 || jumlahBlok > 50) {
-        cout << "Jumlah blok tidak valid.\n";
-        return;
-    }
+    jumlahBlok = inputAngka("Jumlah memory block: ", 1, 50);
 
     vector<int> blok(jumlahBlok);
 
     cout << "\nMasukkan ukuran setiap block:\n";
+
     for (int i = 0; i < jumlahBlok; i++) {
-        cout << "Block " << i + 1 << ": ";
-        cin >> blok[i];
-
-        if (blok[i] <= 0) {
-            cout << "Ukuran harus lebih dari 0.\n";
-            return;
-        }
+        blok[i] = inputAngka(
+            "Block " + to_string(i + 1) + ": ", 1
+        );
     }
 
-    cout << "\nJumlah proses: ";
-    cin >> jumlahProses;
-
-    if (jumlahProses <= 0 || jumlahProses > 50) {
-        cout << "Jumlah proses tidak valid.\n";
-        return;
-    }
+    jumlahProses = inputAngka("\nJumlah proses: ", 1, 50);
 
     vector<int> proses(jumlahProses);
 
     cout << "\nMasukkan ukuran setiap proses:\n";
-    for (int i = 0; i < jumlahProses; i++) {
-        cout << "P" << i << ": ";
-        cin >> proses[i];
 
-        if (proses[i] <= 0) {
-            cout << "Ukuran proses harus lebih dari 0.\n";
-            return;
-        }
+    for (int i = 0; i < jumlahProses; i++) {
+        proses[i] = inputAngka(
+            "P" + to_string(i) + ": ", 1
+        );
     }
 
     cout << "\n=== HASIL ALOKASI ===\n";
@@ -147,13 +148,7 @@ void memoryAllocation() {
                  << setw(15) << ("Block " + to_string(index + 1))
                  << sisa << endl;
 
-            // Sisa ruang menjadi free block baru.
             blok[index] = sisa;
-
-            // Block yang habis tidak dapat digunakan lagi.
-            if (blok[index] == 0) {
-                blok[index] = -1;
-            }
         } else {
             cout << left << setw(12) << ("P" + to_string(i))
                  << setw(15) << proses[i]
@@ -162,7 +157,7 @@ void memoryAllocation() {
         }
     }
 
-    cout << "\nSisa memory block:\n";
+    cout << "\n=== KONDISI MEMORI ===\n";
 
     int totalFree = 0;
     int largestHole = 0;
@@ -182,12 +177,18 @@ void memoryAllocation() {
     cout << "\nTotal free memory: " << totalFree << endl;
     cout << "Jumlah free block: " << jumlahHole << endl;
 
+    int external = totalFree - largestHole;
+
+    cout << "External fragmentation: " << external << endl;
+
     if (jumlahHole > 1) {
-        cout << "External fragmentation: "
-             << totalFree - largestHole << endl;
+        cout << "Memori memiliki beberapa ruang kosong terpisah.\n";
     } else {
-        cout << "External fragmentation: 0\n";
+        cout << "Tidak terdapat fragmentasi eksternal berdasarkan simulasi ini.\n";
     }
+
+    cout << "\nCatatan: Simulasi menggunakan variable partition.\n";
+    cout << "Sisa block dapat digunakan kembali oleh proses berikutnya.\n";
 }
 
 // ===============================
@@ -195,78 +196,213 @@ void memoryAllocation() {
 // ===============================
 
 void fragmentation() {
-    int totalFree, largestHole;
+    int pilihan;
 
     cout << "\n=== FRAGMENTATION ===\n";
+    cout << "1. Internal Fragmentation\n";
+    cout << "2. External Fragmentation\n";
 
-    cout << "Masukkan total free memory: ";
-    cin >> totalFree;
+    pilihan = inputAngka("Pilih jenis fragmentasi: ", 1, 2);
 
-    cout << "Masukkan ukuran free block terbesar: ";
-    cin >> largestHole;
+    if (pilihan == 1) {
+        cout << "\n=== INTERNAL FRAGMENTATION ===\n";
 
-    if (totalFree < 0 || largestHole < 0 ||
-        largestHole > totalFree) {
-        cout << "Input tidak valid.\n";
-        return;
+        int ukuranPartisi = inputAngka(
+            "Ukuran partisi yang dialokasikan: ", 1
+        );
+
+        int ukuranProses = inputAngka(
+            "Ukuran proses: ", 1
+        );
+
+        if (ukuranProses > ukuranPartisi) {
+            cout << "Ukuran proses melebihi ukuran partisi.\n";
+            cout << "Alokasi tidak dapat dilakukan.\n";
+            return;
+        }
+
+        int internal = ukuranPartisi - ukuranProses;
+
+        cout << "\nUkuran partisi: " << ukuranPartisi << endl;
+        cout << "Ukuran proses: " << ukuranProses << endl;
+        cout << "Internal fragmentation: " << internal << endl;
+
+        cout << "\nInternal fragmentation adalah ruang kosong\n";
+        cout << "di dalam partisi yang sudah dialokasikan.\n";
+    } else {
+        cout << "\n=== EXTERNAL FRAGMENTATION ===\n";
+
+        int jumlah = inputAngka("Jumlah free block: ", 1, 50);
+
+        vector<int> holes(jumlah);
+
+        int totalFree = 0;
+        int largestHole = 0;
+
+        for (int i = 0; i < jumlah; i++) {
+            holes[i] = inputAngka(
+                "Ukuran free block " + to_string(i + 1) + ": ", 1
+            );
+
+            totalFree += holes[i];
+            largestHole = max(largestHole, holes[i]);
+        }
+
+        int external = totalFree - largestHole;
+
+        cout << "\nTotal free memory: " << totalFree << endl;
+        cout << "Free block terbesar: " << largestHole << endl;
+        cout << "External fragmentation: " << external << endl;
+
+        cout << "\nExternal fragmentation adalah ruang kosong\n";
+        cout << "yang tersebar dalam beberapa bagian memori.\n";
     }
-
-    int external = totalFree - largestHole;
-
-    cout << "\nTotal free memory: " << totalFree << endl;
-    cout << "Free block terbesar: " << largestHole << endl;
-    cout << "External fragmentation: " << external << endl;
-
-    cout << "\nInternal fragmentation terjadi ketika\n";
-    cout << "ruang yang dialokasikan lebih besar dari kebutuhan proses.\n";
 }
 
 // ===============================
-// COMPACTION
+// MEMORY COMPACTION
 // ===============================
 
 void compaction() {
     int jumlah;
 
     cout << "\n=== MEMORY COMPACTION ===\n";
-    cout << "Jumlah free block: ";
-    cin >> jumlah;
 
-    if (jumlah <= 0 || jumlah > 50) {
-        cout << "Jumlah block tidak valid.\n";
-        return;
-    }
+    jumlah = inputAngka("Jumlah free block: ", 1, 50);
 
     vector<int> holes(jumlah);
+
     int totalFree = 0;
+    int largestHole = 0;
 
     cout << "\nMasukkan ukuran setiap free block:\n";
 
     for (int i = 0; i < jumlah; i++) {
-        cout << "Free block " << i + 1 << ": ";
-        cin >> holes[i];
-
-        if (holes[i] <= 0) {
-            cout << "Ukuran harus lebih dari 0.\n";
-            return;
-        }
+        holes[i] = inputAngka(
+            "Free block " + to_string(i + 1) + ": ", 1
+        );
 
         totalFree += holes[i];
+        largestHole = max(largestHole, holes[i]);
     }
 
-    cout << "\nSebelum compaction:\n";
+    cout << "\n=== SEBELUM COMPACTION ===\n";
 
     for (int i = 0; i < jumlah; i++) {
-        cout << holes[i] << " ";
+        cout << "Free block " << i + 1
+             << ": " << holes[i] << endl;
     }
 
-    cout << "\nTotal free memory: " << totalFree << endl;
+    cout << "Total free memory: " << totalFree << endl;
+    cout << "Free block terbesar: " << largestHole << endl;
 
-    cout << "\nSetelah compaction:\n";
+    cout << "\n=== SETELAH COMPACTION ===\n";
+
     cout << "Free block gabungan: " << totalFree << endl;
+    cout << "Jumlah free block: 1\n";
+    cout << "External fragmentation: 0\n";
 
-    cout << "Compaction menggabungkan ruang kosong\n";
-    cout << "menjadi satu area yang berurutan.\n";
+    cout << "\nCompaction menggabungkan ruang kosong\n";
+    cout << "menjadi satu area memori yang berurutan.\n";
+
+    cout << "Catatan: Simulasi ini menghitung hasil penggabungan,\n";
+    cout << "bukan memindahkan data proses sungguhan.\n";
+}
+
+// ===============================
+// SWAPPING
+// ===============================
+
+void swapping() {
+    int kapasitas, jumlah;
+
+    cout << "\n=== MEMORY SWAPPING ===\n";
+
+    kapasitas = inputAngka(
+        "Kapasitas RAM: ", 1
+    );
+
+    jumlah = inputAngka(
+        "Jumlah proses: ", 1, 20
+    );
+
+    vector<int> ukuran(jumlah);
+    vector<bool> diRAM(jumlah, false);
+
+    int penggunaanRAM = 0;
+
+    cout << "\nMasukkan ukuran setiap proses:\n";
+
+    for (int i = 0; i < jumlah; i++) {
+        ukuran[i] = inputAngka(
+            "Ukuran P" + to_string(i) + ": ", 1
+        );
+
+        if (penggunaanRAM + ukuran[i] <= kapasitas) {
+            diRAM[i] = true;
+            penggunaanRAM += ukuran[i];
+        }
+    }
+
+    cout << "\n=== KONDISI AWAL ===\n";
+
+    for (int i = 0; i < jumlah; i++) {
+        cout << "P" << i << ": "
+             << (diRAM[i] ? "RAM" : "Disk (Swap)") << endl;
+    }
+
+    cout << "Penggunaan RAM: " << penggunaanRAM
+         << "/" << kapasitas << endl;
+
+    cout << "\nPilih proses yang akan di-swap out:\n";
+
+    int keluar = inputAngka(
+        "Nomor proses: ", 0, jumlah - 1
+    );
+
+    if (!diRAM[keluar]) {
+        cout << "Proses tersebut sudah berada di disk.\n";
+        return;
+    }
+
+    diRAM[keluar] = false;
+    penggunaanRAM -= ukuran[keluar];
+
+    cout << "\nP" << keluar << " dipindahkan dari RAM ke disk.\n";
+
+    cout << "\nPilih proses yang akan di-swap in:\n";
+
+    int masuk = inputAngka(
+        "Nomor proses: ", 0, jumlah - 1
+    );
+
+    if (diRAM[masuk]) {
+        cout << "Proses tersebut sudah berada di RAM.\n";
+        return;
+    }
+
+    if (ukuran[masuk] > kapasitas - penggunaanRAM) {
+        cout << "RAM tidak memiliki ruang yang cukup.\n";
+        cout << "Swap in gagal.\n";
+        return;
+    }
+
+    diRAM[masuk] = true;
+    penggunaanRAM += ukuran[masuk];
+
+    cout << "\nP" << masuk << " berhasil dipindahkan ke RAM.\n";
+
+    cout << "\n=== KONDISI AKHIR ===\n";
+
+    for (int i = 0; i < jumlah; i++) {
+        cout << "P" << i << ": "
+             << (diRAM[i] ? "RAM" : "Disk (Swap)") << endl;
+    }
+
+    cout << "Penggunaan RAM: " << penggunaanRAM
+         << "/" << kapasitas << endl;
+
+    cout << "Sisa RAM: " << kapasitas - penggunaanRAM << endl;
 }
 
 // ===============================
@@ -280,15 +416,15 @@ void mainMemoryManagement() {
         cout << "\n========================================\n";
         cout << "       MAIN MEMORY MANAGEMENT\n";
         cout << "========================================\n";
-        cout << "1. Logical & Physical Address\n";
+        cout << "1. Logical & Physical Address (MMU)\n";
         cout << "2. Memory Allocation\n";
         cout << "3. Fragmentation\n";
         cout << "4. Memory Compaction\n";
+        cout << "5. Memory Swapping\n";
         cout << "0. Kembali ke Menu Utama\n";
         cout << "========================================\n";
-        cout << "Pilih menu: ";
 
-        cin >> pilihan;
+        pilihan = inputAngka("Pilih menu: ", 0, 5);
 
         switch (pilihan) {
             case 1:
@@ -307,12 +443,13 @@ void mainMemoryManagement() {
                 compaction();
                 break;
 
+            case 5:
+                swapping();
+                break;
+
             case 0:
                 cout << "Kembali ke Menu Utama...\n";
                 break;
-
-            default:
-                cout << "Pilihan tidak valid!\n";
         }
 
     } while (pilihan != 0);

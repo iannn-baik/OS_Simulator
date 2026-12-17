@@ -1,132 +1,149 @@
-
 #include <iostream>
 #include <thread>
 #include <mutex>
 #include <semaphore>
-#include <chrono>
 #include <vector>
-
-#include "process_synchronization.h"
+#include <queue>
+#include <chrono>
+#include <atomic>
 
 using namespace std;
 
-int counter = 0;
 mutex mtx;
 counting_semaphore<2> sem(2);
-mutex coutMutex;
 
-// ===============================
-// RACE CONDITION
-// ===============================
+int counter = 0;
 
-void simulasiRaceCondition() {
-    cout << "\n========================================\n";
-    cout << "          SIMULASI RACE CONDITION\n";
-    cout << "========================================\n";
+// RACE CONDITION (ILUSTRASI LOST UPDATE)
+void raceCondition() {
+    cout << "\n=== RACE CONDITION ===\n";
 
-    int nilaiAwal = 0;
-    int thread1 = nilaiAwal;
-    int thread2 = nilaiAwal;
+    int nilai = 0;
+    int hasil1 = nilai;
+    int hasil2 = nilai;
 
-    thread1++;
-    thread2++;
-    nilaiAwal = thread1;
+    cout << "Thread 1 membaca: " << hasil1 << endl;
+    cout << "Thread 2 membaca: " << hasil2 << endl;
 
-    cout << "\nTanpa sinkronisasi:\n";
-    cout << "Thread 1 membaca nilai: 0\n";
-    cout << "Thread 2 membaca nilai: 0\n";
-    cout << "Thread 1 menulis nilai: 1\n";
-    cout << "Thread 2 menulis nilai: 1\n";
-    cout << "Nilai akhir counter: " << nilaiAwal << endl;
+    nilai = hasil1 + 1;
+    cout << "Thread 1 menulis: " << nilai << endl;
+
+    nilai = hasil2 + 1;
+    cout << "Thread 2 menulis: " << nilai << endl;
+
+    cout << "Nilai akhir: " << nilai << endl;
     cout << "Target seharusnya: 2\n";
-
-    cout << "\nPenjelasan: Kedua thread membaca nilai yang sama.\n";
-    cout << "Salah satu perubahan nilai tertimpa.\n";
 }
 
-// ===============================
 // MUTEX
-// ===============================
-
-void tambahDenganMutex() {
+void tambahMutex() {
     for (int i = 0; i < 100000; i++) {
         lock_guard<mutex> lock(mtx);
         counter++;
     }
 }
 
-void simulasiMutex() {
-    cout << "\n========================================\n";
-    cout << "             SIMULASI MUTEX\n";
-    cout << "========================================\n";
+void mutexSimulation() {
+    cout << "\n=== MUTEX ===\n";
 
     counter = 0;
 
-    thread t1(tambahDenganMutex);
-    thread t2(tambahDenganMutex);
+    thread t1(tambahMutex);
+    thread t2(tambahMutex);
 
     t1.join();
     t2.join();
 
-    cout << "Jumlah thread: 2\n";
-    cout << "Penambahan setiap thread: 100000\n";
     cout << "Nilai akhir counter: " << counter << endl;
-    cout << "Target seharusnya: 200000\n";
-
-    cout << "\nMutex mengunci bagian kritis agar\n";
-    cout << "tidak diakses bersamaan oleh thread lain.\n";
+    cout << "Target: 200000\n";
 }
 
-// ===============================
 // SEMAPHORE
-// ===============================
-
-void aksesResource(int id) {
+void aktivitasSemaphore(int id) {
     sem.acquire();
 
-    {
-        lock_guard<mutex> lock(coutMutex);
-        cout << "Thread " << id
-             << " sedang menggunakan resource.\n";
-    }
-
-    this_thread::sleep_for(chrono::seconds(2));
-
-    {
-        lock_guard<mutex> lock(coutMutex);
-        cout << "Thread " << id
-             << " selesai menggunakan resource.\n";
-    }
+    cout << "Thread " << id << " masuk critical section\n";
+    this_thread::sleep_for(chrono::milliseconds(500));
+    cout << "Thread " << id << " keluar critical section\n";
 
     sem.release();
 }
 
-void simulasiSemaphore() {
-    cout << "\n========================================\n";
-    cout << "          SIMULASI SEMAPHORE\n";
-    cout << "========================================\n";
-
-    cout << "Jumlah thread: 5\n";
-    cout << "Batas akses resource: 2 thread\n\n";
+void semaphoreSimulation() {
+    cout << "\n=== SEMAPHORE ===\n";
 
     vector<thread> threads;
 
     for (int i = 1; i <= 5; i++) {
-        threads.emplace_back(aksesResource, i);
+        threads.emplace_back(aktivitasSemaphore, i);
     }
 
     for (auto &t : threads) {
         t.join();
     }
 
-    cout << "\nSemua thread telah selesai.\n";
-    cout << "Semaphore membatasi akses maksimal 2 thread.\n";
+    cout << "Semaphore selesai.\n";
 }
 
-// ===============================
-// MENU PROCESS SYNCHRONIZATION
-// ===============================
+// PRODUCER CONSUMER
+const int KAPASITAS = 5;
 
+queue<int> buffer;
+mutex bufferMutex;
+
+counting_semaphore<KAPASITAS> slotKosong(KAPASITAS);
+counting_semaphore<KAPASITAS> slotTerisi(0);
+
+void producer() {
+    for (int i = 1; i <= 5; i++) {
+        slotKosong.acquire();
+
+        {
+            lock_guard<mutex> lock(bufferMutex);
+            buffer.push(i);
+            cout << "Producer menghasilkan data: " << i << endl;
+        }
+
+        slotTerisi.release();
+
+        this_thread::sleep_for(chrono::milliseconds(200));
+    }
+}
+
+void consumer() {
+    for (int i = 1; i <= 5; i++) {
+        slotTerisi.acquire();
+
+        {
+            lock_guard<mutex> lock(bufferMutex);
+
+            int data = buffer.front();
+            buffer.pop();
+
+            cout << "Consumer mengambil data: " << data << endl;
+        }
+
+        slotKosong.release();
+
+        this_thread::sleep_for(chrono::milliseconds(300));
+    }
+}
+
+void producerConsumer() {
+    cout << "\n=== PRODUCER CONSUMER ===\n";
+    cout << "Kapasitas buffer: " << KAPASITAS << endl;
+
+    thread p(producer);
+    thread c(consumer);
+
+    p.join();
+    c.join();
+
+    cout << "Producer-Consumer selesai.\n";
+    cout << "Sisa data dalam buffer: " << buffer.size() << endl;
+}
+
+// MENU UTAMA
 void processSynchronization() {
     int pilihan;
 
@@ -139,34 +156,33 @@ void processSynchronization() {
         cout << "3. Semaphore\n";
         cout << "4. Producer-Consumer\n";
         cout << "0. Kembali ke Menu Utama\n";
-        cout << "========================================\n";
         cout << "Pilih menu: ";
 
         cin >> pilihan;
 
         switch (pilihan) {
             case 1:
-                simulasiRaceCondition();
+                raceCondition();
                 break;
 
             case 2:
-                simulasiMutex();
+                mutexSimulation();
                 break;
 
             case 3:
-                simulasiSemaphore();
+                semaphoreSimulation();
                 break;
 
             case 4:
-                cout << "\nSimulasi Producer-Consumer belum dibuat.\n";
+                producerConsumer();
                 break;
 
             case 0:
-                cout << "\nKembali ke Menu Utama...\n";
+                cout << "Kembali ke menu utama...\n";
                 break;
 
             default:
-                cout << "\nPilihan tidak valid!\n";
+                cout << "Pilihan tidak valid!\n";
         }
 
     } while (pilihan != 0);
